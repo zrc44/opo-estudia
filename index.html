@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1f5f8b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Opo Estudia">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Opo Alicante — Auxiliar de Administración General</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" href="static/icono-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="static/icono-180.png">
+    <link rel="stylesheet" href="static/styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Saltar al contenido</a>
+    <div class="layout">
+      <aside class="sidebar">
+        <a class="brand" href="#/inicio">
+          <span class="brand-title">Opo Alicante</span>
+          <span class="brand-subtitle">Auxiliar de Administración General</span>
+        </a>
+        <div class="perfil-switch" id="perfil-switch" hidden>
+          <label for="perfil-select" class="perfil-label">Oposición</label>
+          <select id="perfil-select" aria-label="Elegir oposición"></select>
+        </div>
+        <a class="news-bell" id="news-bell" href="#/fechas" aria-label="Novedades: no hay novedades sin leer">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span>Novedades</span>
+          <span class="news-bell-count" id="news-bell-count" hidden>0</span>
+        </a>
+        <nav id="nav" aria-label="Navegación principal">
+          <a href="#/inicio" data-section="inicio">Inicio</a>
+          <a href="#/mapa" data-section="mapa">Mapa</a>
+          <a href="#/temario" data-section="temario">Temario</a>
+          <a href="#/tests" data-section="tests">Tests</a>
+          <a href="#/bandeja" data-section="bandeja">Bandeja</a>
+          <a href="#/fallos" data-section="fallos">Mis Fallos</a>
+          <a href="#/flashcards" data-section="flashcards">Flashcards</a>
+          <a href="#/practicos" data-section="practicos">Prácticos</a>
+          <a href="#/profe" data-section="profe">Profe IA</a>
+          <a href="#/tecnicas" data-section="tecnicas">Técnicas</a>
+          <a href="#/fechas" data-section="fechas">Fechas</a>
+          <a href="#/guia" data-section="guia">Guía</a>
+          <a href="#/biblioteca" data-section="biblioteca">Biblioteca</a>
+          <a href="#/auditoria" data-section="auditoria">Auditoría</a>
+          <a href="#/ajustes" data-section="ajustes">Ajustes</a>
+        </nav>
+        <p class="sidebar-note">Estudio local · Datos solo en este ordenador</p>
+      </aside>
+      <main id="main" tabindex="-1">
+        <div class="loading">Cargando…</div>
+      </main>
+    </div>
+    <noscript>Esta aplicación necesita JavaScript activado para funcionar.</noscript>
+    <script src="static/markdown.js"></script>
+    <script src="static/offline-api.js"></script>
+    <script src="static/app.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("./sw.js").catch(function () {});
+        });
+      }
+    </script>
+  </body>
+</html>
