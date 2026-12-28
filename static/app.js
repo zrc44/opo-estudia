@@ -2065,6 +2065,7 @@
       warned10: false,
       warned5: false,
       warningText: "",
+      hints: {},
       navOpen: mode === "exam",
       busy: false,
       submitting: false,
@@ -2118,6 +2119,7 @@
       const reveal = quiz.reveals[q.id];
       const selected = quiz.answers[q.id];
       const isDoubt = quiz.doubts.has(q.id);
+      const hintText = quiz.hints[q.id] || "";
       const progress = Math.round(((quiz.index + 1) / total) * 100);
       const isFullscreen = Boolean(document.fullscreenElement);
       const optionsHtml = (q.options || [])
@@ -2195,10 +2197,12 @@
                 ${origenBadge(q.origen)}
                 ${q.topic ? `<span class="badge neutral">Tema ${esc(q.topic)}</span>` : ""}
                 ${doubtHtml}
+                ${quiz.practice ? `<button type="button" class="btn ghost small" id="btn-hint" ${hintText ? "disabled" : ""}>Pista</button>` : ""}
               </div>
               ${reportButtonHtml("pregunta", q.id, q.question)}
             </div>
             <h2 class="quiz-question" id="quiz-question-heading" tabindex="-1">${esc(q.question)}</h2>
+            ${hintText ? `<div class="hint-box" id="quiz-hint" role="note"><strong>Pista:</strong> ${esc(hintText)}</div>` : ""}
             <div class="options" id="quiz-options">${optionsHtml}</div>
             ${feedback}
           </div>
@@ -2266,6 +2270,22 @@
           }
         });
       });
+
+      const hintBtn = document.getElementById("btn-hint");
+      if (hintBtn) {
+        hintBtn.addEventListener("click", async function () {
+          if (quiz.hints[q.id]) return;
+          hintBtn.disabled = true;
+          try {
+            const res = await api(`/api/questions/${encodeURIComponent(q.id)}/hint`);
+            if (token !== appState.routeToken) return;
+            quiz.hints[q.id] = res.hint || "";
+            renderQuizScreen();
+          } catch (_error) {
+            if (hintBtn) hintBtn.disabled = false;
+          }
+        });
+      }
 
       const fullscreenBtn = document.getElementById("btn-fullscreen");
       if (fullscreenBtn) {
@@ -6643,6 +6663,7 @@
     const state = results[0];
     const plan = results[1];
     const examDateDefault = (plan.config && plan.config.fecha_examen) || state.exam_date || "";
+    let diasLibres = Array.isArray(plan.config && plan.config.dias_libres) ? plan.config.dias_libres.slice() : [];
 
     setMain(`
       <div class="page-head"><div><p class="eyebrow">Técnicas</p><h1>Cómo estudiar esta oposición</h1><p class="muted">Método práctico para rendir más con el tiempo que tengas.</p></div></div>
@@ -6774,9 +6795,19 @@
             <label>Fecha del examen (opcional)
               <input type="date" id="plan-date" value="${esc(examDateDefault)}">
             </label>
+            <div class="plan-free-editor">
+              <label>Días libres (opcional)
+                <div class="input-row">
+                  <input type="date" id="plan-free-date" aria-label="Fecha de día libre">
+                  <button type="button" class="btn secondary small" id="plan-add-free">Añadir día libre</button>
+                </div>
+              </label>
+              <div id="plan-free-list" class="chip-list" aria-live="polite"></div>
+            </div>
             <button type="submit" class="btn primary">Generar plan</button>
           </form>
           <div id="plan-message" class="form-message" hidden></div>
+          <div id="plan-insights"></div>
           <h3>Tu plan</h3>
           <div id="plan-days" class="plan-days"></div>
         </aside>
@@ -6816,6 +6847,61 @@
       });
     }
 
+    const freeListEl = document.getElementById("plan-free-list");
+    const freeDateInput = document.getElementById("plan-free-date");
+    const addFreeBtn = document.getElementById("plan-add-free");
+    const insightsEl = document.getElementById("plan-insights");
+
+    function renderFreeList() {
+      if (!freeListEl) return;
+      freeListEl.innerHTML = diasLibres.length
+        ? diasLibres
+            .map(function (d) {
+              return `<span class="chip chip-static">${esc(fmtDate(d))} <button type="button" class="chip-remove" data-remove-free="${esc(d)}" aria-label="Quitar día libre ${esc(fmtDate(d))}">×</button></span>`;
+            })
+            .join("")
+        : '<span class="muted small">Sin días libres marcados.</span>';
+      freeListEl.querySelectorAll("[data-remove-free]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const d = btn.getAttribute("data-remove-free");
+          diasLibres = diasLibres.filter(function (x) { return x !== d; });
+          renderFreeList();
+        });
+      });
+    }
+    function renderInsights(insights) {
+      if (!insightsEl) return;
+      const aMedias = Array.isArray(insights && insights.a_medias) ? insights.a_medias : [];
+      const olvidados = Array.isArray(insights && insights.olvidados) ? insights.olvidados : [];
+      if (!aMedias.length && !olvidados.length) {
+        insightsEl.innerHTML = "";
+        return;
+      }
+      const listHtml = function (items, type) {
+        return `<ul class="insight-list">${items
+          .map(function (t) {
+            return `<li><a href="#/temario/${encodeURIComponent(t.id)}">Tema ${esc(t.id)} — ${esc(t.title)}</a> <span class="muted small">${type === "medias" ? `${esc(String(t.seen))} preguntas vistas` : t.last_touched ? `última vez ${esc(fmtDate(t.last_touched))}` : "sin actividad reciente"}</span> <a class="btn ghost small" href="#/tests/topic/${encodeURIComponent(t.id)}">Test</a></li>`;
+          })
+          .join("")}</ul>`;
+      };
+      insightsEl.innerHTML = `<div class="plan-insights-box">
+        ${aMedias.length ? `<div><h3>Temas a medias</h3><p class="muted small">Has practicado preguntas pero aún no los marcaste como estudiados.</p>${listHtml(aMedias, "medias")}</div>` : ""}
+        ${olvidados.length ? `<div><h3>Temas olvidados</h3><p class="muted small">Llevan más de 10 días sin tocarse: conviene un repaso corto.</p>${listHtml(olvidados, "olvidados")}</div>` : ""}
+      </div>`;
+    }
+    if (addFreeBtn && freeDateInput) {
+      addFreeBtn.addEventListener("click", function () {
+        const value = freeDateInput.value;
+        if (!value) return;
+        if (diasLibres.indexOf(value) < 0) diasLibres.push(value);
+        diasLibres.sort();
+        freeDateInput.value = "";
+        renderFreeList();
+      });
+    }
+    renderFreeList();
+    renderInsights(plan.insights);
+
     renderDays(plan.days || []);
 
     const form = document.getElementById("plan-form");
@@ -6827,9 +6913,12 @@
       try {
         const response = await api("/api/plan", {
           method: "POST",
-          body: { horas_dia: horas, fecha_examen: fecha, reset: true },
+          body: { horas_dia: horas, fecha_examen: fecha, dias_libres: diasLibres, reset: true },
         });
         if (token !== appState.routeToken) return;
+        diasLibres = Array.isArray(response.config && response.config.dias_libres) ? response.config.dias_libres.slice() : diasLibres;
+        renderFreeList();
+        renderInsights(response.insights);
         renderDays(response.days || []);
         messageEl.hidden = false;
         messageEl.className = "form-message ok";

@@ -5112,3 +5112,13 @@ body.high-contrast .btn,
 body.high-contrast input,
 body.high-contrast select,
 body.high-contrast textarea { border-width: 2px; }
+
+/* ---------- Plan flexible y pistas ---------- */
+.plan-free-editor { display: grid; gap: 0.4rem; }
+.plan-free-list { margin: 0.2rem 0; }
+.chip-remove { border: 0; background: transparent; color: inherit; cursor: pointer; font-weight: 700; padding: 0 0.15rem; }
+.plan-insights-box { margin: 0.8rem 0; padding: 0.7rem 0.8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.plan-insights-box h3 { margin: 0.3rem 0; font-size: 0.98rem; }
+.insight-list { margin: 0.3rem 0; padding-left: 1.1rem; }
+.insight-list li { margin: 0.25rem 0; }
+.hint-box { margin: 0.6rem 0 0.8rem; padding: 0.6rem 0.75rem; border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: 8px; }

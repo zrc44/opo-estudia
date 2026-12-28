@@ -48,7 +48,7 @@
       flashcards: {},
       attempts: [],
       plan_days: {},
-      plan_config: { horas_dia: 2, fecha_examen: null },
+      plan_config: { horas_dia: 2, fecha_examen: null, dias_libres: [] },
       gamification: { settings: { focusMode: false, animations: true, sounds: false, goalMode: "minutes", goalMinutes: 20 }, events: [] },
       fallos_anot: {},
       practico_progress: {},
@@ -480,22 +480,96 @@
   }
 
   // ---------- Plan ----------
-  function ensurePlan(state, data) {
-    if (!state.plan_config) state.plan_config = { horas_dia: 2, fecha_examen: null };
-    if (Object.keys(state.plan_days || {}).length === 0) {
-      var today = localDateString();
-      var topics = data.topics.slice().sort(function (a, b) { return a.id - b.id; });
-      topics.forEach(function (t, idx) {
-        var date = addDays(today, idx);
-        var title = t.data.title ? "Tema " + t.id + ": " + t.data.title : "Tema " + t.id;
-        state.plan_days[date] = { date: date, tasks: [title], done: false };
-      });
+  function normalizeDiasLibres(value) {
+    if (!Array.isArray(value)) return [];
+    var seen = {}, out = [];
+    value.forEach(function (d) {
+      if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !seen[d]) { seen[d] = true; out.push(d); }
+    });
+    return out.sort().slice(0, 120);
+  }
+  function generatePlan(state, data) {
+    var topics = data.topics.slice().sort(function (a, b) { return a.id - b.id; });
+    var today = localDateString();
+    var totalDays = topics.length || 1;
+    var cfg = state.plan_config || {};
+    if (cfg.fecha_examen) {
+      var diff = Math.floor((Date.parse(cfg.fecha_examen + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) / 86400000);
+      if (diff > 0 && diff < topics.length) totalDays = diff;
     }
+    totalDays = Math.max(1, totalDays);
+    var topicsPerDay = Math.max(1, Math.ceil(topics.length / totalDays));
+    var free = {};
+    normalizeDiasLibres(cfg.dias_libres).forEach(function (d) { free[d] = true; });
+    var days = {}, idx = 0, offset = 0, activeDay = 0;
+    var maxDays = Math.max(90, totalDays + Object.keys(free).length + 25);
+    while (idx < topics.length && offset < maxDays) {
+      var date = addDays(today, offset);
+      offset++;
+      if (free[date]) {
+        days[date] = { date: date, tasks: ["Día libre (descanso): sin tema nuevo"], done: true };
+        continue;
+      }
+      var tasks = [];
+      for (var j = 0; j < topicsPerDay && idx < topics.length; j++, idx++) {
+        var t = topics[idx];
+        tasks.push(t.data.title ? "Tema " + t.id + ": " + t.data.title : "Tema " + t.id);
+      }
+      if (activeDay > 0) tasks.push("Repaso espaciado: preguntas pendientes");
+      if ((activeDay + 1) % 7 === 0) tasks.push("Simulacro oficial de 60 preguntas (60 min)");
+      activeDay++;
+      days[date] = { date: date, tasks: tasks, done: false };
+    }
+    state.plan_days = days;
+    return days;
+  }
+  function ensurePlan(state, data) {
+    if (!state.plan_config) state.plan_config = { horas_dia: 2, fecha_examen: null, dias_libres: [] };
+    var cfg = state.plan_config;
+    state.plan_config = {
+      horas_dia: Number(cfg.horas_dia) > 0 ? Number(cfg.horas_dia) : 2,
+      fecha_examen: cfg.fecha_examen || null,
+      dias_libres: normalizeDiasLibres(cfg.dias_libres),
+    };
+    if (Object.keys(state.plan_days || {}).length === 0) generatePlan(state, data);
     return state.plan_days;
+  }
+  function planInsights(state, data) {
+    var qmap = questionMapFor(state._profile);
+    var seen = {}, last = {};
+    Object.keys(state.questions || {}).forEach(function (id) {
+      var q = qmap.get(id);
+      if (!q || q.source !== "topic" || q.topic == null) return;
+      var entry = state.questions[id];
+      seen[q.topic] = (seen[q.topic] || 0) + (entry.times_seen || 0);
+      var ts = entry.last_seen_at;
+      if (ts && (!last[q.topic] || ts > last[q.topic])) last[q.topic] = ts;
+    });
+    var aMedias = data.topics
+      .filter(function (t) { return !(state.topics[t.id] && state.topics[t.id].studied) && (seen[t.id] || 0) > 0; })
+      .map(function (t) { return { id: t.id, title: t.data.title || ("Tema " + t.id), seen: seen[t.id] || 0 }; })
+      .sort(function (a, b) { return b.seen - a.seen; })
+      .slice(0, 8);
+    var cutoff = Date.now() - 10 * 86400000;
+    var olvidados = data.topics
+      .filter(function (t) { return Boolean(state.topics[t.id] && state.topics[t.id].studied); })
+      .map(function (t) {
+        var stamps = [state.topics[t.id] && state.topics[t.id].studied_at, last[t.id]].filter(Boolean).sort();
+        var lastTouched = stamps.length ? stamps[stamps.length - 1] : null;
+        return { id: t.id, title: t.data.title || ("Tema " + t.id), last_touched: lastTouched };
+      })
+      .filter(function (t) { return !t.last_touched || new Date(t.last_touched).getTime() < cutoff; })
+      .sort(function (a, b) { return String(a.last_touched || "").localeCompare(String(b.last_touched || "")); })
+      .slice(0, 8);
+    return { a_medias: aMedias, olvidados: olvidados };
   }
   function planPayload(state, data) {
     var days = ensurePlan(state, data);
-    return { config: state.plan_config, days: Object.values(days).sort(function (a, b) { return a.date < b.date ? -1 : 1; }) };
+    return {
+      config: state.plan_config,
+      days: Object.values(days).sort(function (a, b) { return a.date < b.date ? -1 : 1; }),
+      insights: planInsights(state, data),
+    };
   }
   function todayPlan(state, data) {
     var days = ensurePlan(state, data);
@@ -734,6 +808,16 @@
       if (params.get("source") === "all") pool = data.questions.slice();
       return jsonResponse({ questions: pool.map(function (q) { return publicQ(q, false); }) });
     }
+    var hintMatch = path.match(/^\/api\/questions\/([^/]+)\/hint$/);
+    if (hintMatch) {
+      var hintQ = questionMapFor(profile).get(decodeURIComponent(hintMatch[1]));
+      if (!hintQ) return jsonResponse({ error: "not_found" }, 404);
+      var hintArts = extractArticulos(hintQ.explanation || "");
+      var hintText = hintArts.length
+        ? "Pista: revisa " + hintArts.slice(0, 3).join(", ") + " y comprueba si el plazo es en días hábiles o naturales."
+        : "Pista: descarta las opciones con plazos, cifras o competencias que no encajen con la norma y vuelve a leer el enunciado.";
+      return jsonResponse({ hint: hintText, articulos: hintArts.slice(0, 3) });
+    }
 
     if (path === "/api/attempts/answer" && method === "POST") {
       var qid = typeof body.qid === "string" ? body.qid : "";
@@ -811,9 +895,14 @@
 
     if (path === "/api/plan" && method === "GET") return jsonResponse(planPayload(state, data));
     if (path === "/api/plan" && method === "POST") {
-      state.plan_config = { horas_dia: Number(body.horas_dia) > 0 ? Number(body.horas_dia) : 2, fecha_examen: body.fecha_examen || null };
-      state.plan_days = {};
-      return commit(jsonResponse({ ok: true, days: planPayload(state, data).days }));
+      var curCfg = state.plan_config || { horas_dia: 2, fecha_examen: null, dias_libres: [] };
+      state.plan_config = {
+        horas_dia: Number(body.horas_dia) > 0 ? Number(body.horas_dia) : (Number(curCfg.horas_dia) > 0 ? Number(curCfg.horas_dia) : 2),
+        fecha_examen: "fecha_examen" in body ? (body.fecha_examen ? String(body.fecha_examen) : null) : (curCfg.fecha_examen || null),
+        dias_libres: Array.isArray(body.dias_libres) ? normalizeDiasLibres(body.dias_libres) : normalizeDiasLibres(curCfg.dias_libres),
+      };
+      var generated = generatePlan(state, data);
+      return commit(jsonResponse({ ok: true, config: state.plan_config, days: Object.values(generated).sort(function (a, b) { return a.date < b.date ? -1 : 1; }), insights: planInsights(state, data) }));
     }
     if (path === "/api/plan/toggle" && method === "POST") {
       var d = String(body.date || ""); if (!d) return jsonResponse({ error: "bad_request" }, 400);
