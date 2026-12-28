@@ -1,10 +1,10 @@
-const CACHE_NAME = "opo-mobile-v1";
+const CACHE_NAME = "opo-mobile-f318e0e18d";
 const PRECACHE = ["index.html","manifest.webmanifest","data/bundle.json","static/app.js","static/markdown.js","static/styles.css","static/offline-api.js","static/icono-180.png","static/icono-192.png","static/icono-opo.png","static/icono-opo.ico"];
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       for (const url of PRECACHE) {
-        try { await cache.add(url); } catch (_e) {}
+        try { await cache.add(new Request(url, { cache: "reload" })); } catch (_e) {}
       }
       await self.skipWaiting();
     }),
